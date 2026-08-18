@@ -28,11 +28,10 @@ class GenerationState:
 def anchor_only_masked_case(case: FloorplanCase) -> FloorplanCase:
     """Return a case whose movable target geometry is unavailable to the model."""
 
-    hard = case.fixed_mask | case.preplaced_mask
-    target = case.target.clone()
-    target[~hard] = 0.0
-    target_valid = case.target_valid_mask.clone()
-    target_valid[~hard] = False
+    target = torch.zeros_like(case.target)
+    target[case.fixed_mask, 2:4] = case.target[case.fixed_mask, 2:4]
+    target[case.preplaced_mask] = case.target[case.preplaced_mask]
+    target_valid = case.preplaced_mask.clone()
 
     values: dict[str, Any] = {}
     for field in fields(case):

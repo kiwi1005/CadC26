@@ -190,7 +190,7 @@ G1（10K, 106–120 主桶）
   large15 weighted `8.822391 → 8.720192`、uncapped `8 → 10`、15/15
   hard-feasible（詳見 `phase1_data_scaling_decision_2026-08-15.md`）。
   此 checkpoint 即 G1 起點。
-- 立即下一步（G1 實作面）：
+- ~~立即下一步（G1 實作面）~~ → **已完成**：
   1. `src/hcfp/generation_state.py`：anchor-only masked state builder
      （複用 `build_repair_state` 的 exact-contact 慣例：continuous 特徵
      float32、contact/component truth 用 raw float64）。
@@ -200,6 +200,12 @@ G1（10K, 106–120 主桶）
      （Pool 平行 decode/verify/score）。
   4. 10K/2K split manifest（沿用 source_pool 產生器的慣例，另開新檔，
      不覆寫 ccrl-source-v1）。
+- G1A direct compile 已完成並 **REJECT**：strict fixed-shape-only replay 在
+  512 source-heldout / K=4 共 2,048 programs 上為 `0/2048` hard-feasible；
+  詳見 `p12_g1a_direct_generation_compile_decision_2026-08-15.md`。
+- `t=0.6` 無訓練 partial-context pilot 亦 **REJECT**：四個 frozen sources
+  皆 `0/4` source success，故不擴 32/512；下一刀只允許同 checkpoint 的
+  小型 partial-context fine-tune，先過同一四-source kill gate。
 
 ## 8. 不變的邊界（承襲 solver boundary invariants）
 

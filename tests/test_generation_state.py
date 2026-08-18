@@ -40,15 +40,21 @@ def _case():
     )
 
 
-def test_anchor_only_masks_movable_targets_and_preserves_hard_targets() -> None:
+def test_anchor_only_masks_positions_except_preplaced_and_preserves_hard_shapes() -> None:
     case = _case()
     masked = anchor_only_masked_case(case)
-    hard = case.fixed_mask | case.preplaced_mask
+    fixed_only = case.fixed_mask & ~case.preplaced_mask
+    movable = ~(case.fixed_mask | case.preplaced_mask)
 
-    assert torch.equal(masked.target[hard], case.target[hard])
-    assert torch.equal(masked.target_valid_mask[hard], case.target_valid_mask[hard])
-    assert torch.equal(masked.target[~hard], torch.zeros_like(masked.target[~hard]))
-    assert not bool(masked.target_valid_mask[~hard].any())
+    assert torch.equal(masked.target[case.preplaced_mask], case.target[case.preplaced_mask])
+    assert torch.equal(
+        masked.target[fixed_only, 2:4], case.target[fixed_only, 2:4]
+    )
+    assert torch.equal(
+        masked.target[fixed_only, :2], torch.zeros_like(masked.target[fixed_only, :2])
+    )
+    assert torch.equal(masked.target[movable], torch.zeros_like(masked.target[movable]))
+    assert torch.equal(masked.target_valid_mask, case.preplaced_mask)
     assert torch.equal(masked.constraints, case.constraints)
     assert torch.equal(masked.group_membership, case.group_membership)
     assert torch.equal(masked.mib_membership, case.mib_membership)
