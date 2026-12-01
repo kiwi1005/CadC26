@@ -3,7 +3,7 @@
 日期：2026-08-15  
 分支：`research/model-first-e2e-floorplanner`  
 基準：`main@6924307223b771e349ef1e41c384486be21d3104`  
-Canonical plan：`docs/research/model_first_e2e_floorplanning_plan_2026-08-15.md`
+Canonical plan：`docs/research/archive/2026-08/model_first_e2e_floorplanning_plan_2026-08-15.md`
 
 本文件是 canonical plan 的**實作補充**，不是第二套架構。若文字衝突，以 canonical plan 與最新實驗證據為準。
 

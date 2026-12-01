@@ -17,6 +17,7 @@ import torch
 from hcfp.constraints.contact_tree import extract_contacts
 from hcfp.geometry import centers_from_xywh
 from hcfp.verify import (
+    bbox_area,
     boundary_missing,
     soft_violation_normalized,
     total_hpwl,
@@ -123,6 +124,7 @@ def frame_core_lns(
     top_k: int = 8,
     max_candidates: int = 8,
     tolerance: float = 1.0e-7,
+    split_group_components: bool = False,
 ) -> FrameCoreResult:
     """Generate exact-safe dense-placement frame-and-core challengers.
 
@@ -151,14 +153,30 @@ def frame_core_lns(
     if expected is not None and int(expected) != n:
         raise ValueError(f"placements must have shape [{int(expected)}, 4]")
     witnesses = identify_bbox_witnesses(case, boxes, tolerance=tolerance)
-    protected = set(witnesses.indices)
+    left, bottom, right, top = witnesses.bounds
+    protected = {
+        witness
+        for values, target, witness in (
+            (boxes[:, 0], left, witnesses.left),
+            (boxes[:, 0] + boxes[:, 2], right, witnesses.right),
+            (boxes[:, 1] + boxes[:, 3], top, witnesses.top),
+            (boxes[:, 1], bottom, witnesses.bottom),
+        )
+        if int(torch.count_nonzero(torch.abs(values - target) <= tolerance)) == 1
+    }
     preplaced = _preplaced(case, n)
     protected.update(
         int(i) for i in torch.nonzero(preplaced, as_tuple=False).reshape(-1).tolist()
     )
     active = _active_blocks(case, boxes, top_k=top_k)
     active.difference_update(protected)
-    components = _active_components(case, boxes, active, tolerance=tolerance)
+    components = _active_components(
+        case,
+        boxes,
+        active,
+        tolerance=tolerance,
+        link_groups=not split_group_components,
+    )
     if not components or not max_candidates:
         return FrameCoreResult(
             boxes.clone(),
@@ -238,6 +256,129 @@ def frame_core_candidates(
     )
 
 
+def frame_contraction_candidates(
+    case: Any,
+    placements: Any,
+    *,
+    max_candidates: int = 4,
+    tolerance: float = 1.0e-7,
+) -> tuple[FrameCoreCandidate, ...]:
+    """Move one complete frame side inward to its first blocking contact."""
+
+    boxes = _boxes(placements)
+    if max_candidates <= 0:
+        return ()
+    preplaced = _preplaced(case, len(boxes))
+    left, bottom, right, top = _bounds(boxes)
+    soft_before = float(soft_violation_normalized(case, boxes).total)
+    hpwl_before = float(total_hpwl(case, boxes))
+    area_before = bbox_area(boxes)
+    found: list[FrameCoreCandidate] = []
+    for side, values, target, axis, direction in (
+        ("left", boxes[:, 0], left, 0, 1.0),
+        ("right", boxes[:, 0] + boxes[:, 2], right, 0, -1.0),
+        ("bottom", boxes[:, 1], bottom, 1, 1.0),
+        ("top", boxes[:, 1] + boxes[:, 3], top, 1, -1.0),
+    ):
+        members = {
+            int(index)
+            for index in torch.nonzero(
+                torch.abs(values - target) <= tolerance,
+                as_tuple=False,
+            ).reshape(-1)
+        }
+        if not members or bool(preplaced[list(members)].any()):
+            continue
+        blocked = False
+        orthogonal = 1 - axis
+        while True:
+            added: set[int] = set()
+            for member in sorted(members):
+                for other in range(len(boxes)):
+                    if other in members:
+                        continue
+                    overlap = min(
+                        float(
+                            boxes[member, orthogonal]
+                            + boxes[member, orthogonal + 2]
+                        ),
+                        float(
+                            boxes[other, orthogonal]
+                            + boxes[other, orthogonal + 2]
+                        ),
+                    ) - max(
+                        float(boxes[member, orthogonal]),
+                        float(boxes[other, orthogonal]),
+                    )
+                    if overlap <= 1.0e-9:
+                        continue
+                    gap = _forward_gap(boxes, member, other, side)
+                    if -tolerance <= gap <= tolerance:
+                        added.add(other)
+            added.difference_update(members)
+            if not added:
+                break
+            if len(members | added) > 32 or bool(preplaced[list(added)].any()):
+                blocked = True
+                break
+            members.update(added)
+        if blocked:
+            continue
+        gaps: list[float] = []
+        for member in members:
+            for other in range(len(boxes)):
+                if other in members:
+                    continue
+                overlap = min(
+                    float(boxes[member, orthogonal] + boxes[member, orthogonal + 2]),
+                    float(boxes[other, orthogonal] + boxes[other, orthogonal + 2]),
+                ) - max(
+                    float(boxes[member, orthogonal]),
+                    float(boxes[other, orthogonal]),
+                )
+                if overlap <= 1.0e-9:
+                    continue
+                gap = _forward_gap(boxes, member, other, side)
+                if gap >= -tolerance:
+                    gaps.append(max(0.0, gap))
+        if not gaps or min(gaps) <= tolerance:
+            continue
+        distance = min(gaps)
+        member_tuple = tuple(sorted(members))
+        moved = boxes.clone()
+        moved[list(member_tuple), axis] += direction * distance
+        if not verify_feasible(case, moved) or bbox_area(moved) >= area_before:
+            continue
+        soft_after = float(soft_violation_normalized(case, moved).total)
+        hpwl_after = float(total_hpwl(case, moved))
+        delta = (direction * distance, 0.0) if axis == 0 else (0.0, direction * distance)
+        found.append(
+            FrameCoreCandidate(
+                moved,
+                member_tuple,
+                delta,
+                f"contract_{side}",
+                soft_before,
+                soft_after,
+                hpwl_before,
+                hpwl_after,
+            )
+        )
+        if len(found) >= max_candidates:
+            break
+    return tuple(found)
+
+
+def _forward_gap(boxes: Tensor, member: int, other: int, side: str) -> float:
+    if side == "left":
+        return float(boxes[other, 0] - boxes[member, 0] - boxes[member, 2])
+    if side == "right":
+        return float(boxes[member, 0] - boxes[other, 0] - boxes[other, 2])
+    if side == "bottom":
+        return float(boxes[other, 1] - boxes[member, 1] - boxes[member, 3])
+    return float(boxes[member, 1] - boxes[other, 1] - boxes[other, 3])
+
+
 generate_frame_core_candidates = frame_core_candidates
 
 
@@ -282,6 +423,7 @@ def _active_components(
     active: set[int],
     *,
     tolerance: float,
+    link_groups: bool,
 ) -> tuple[tuple[int, ...], ...]:
     if not active:
         return ()
@@ -296,15 +438,16 @@ def _active_components(
         if contact.first in active and contact.second in active:
             adjacency[contact.first].add(contact.second)
             adjacency[contact.second].add(contact.first)
-    for row in _groups(case, n):
-        members = [
-            index
-            for index in torch.nonzero(row, as_tuple=False).reshape(-1).tolist()
-            if int(index) in active
-        ]
-        for first, second in zip(members, members[1:]):
-            adjacency[int(first)].add(int(second))
-            adjacency[int(second)].add(int(first))
+    if link_groups:
+        for row in _groups(case, n):
+            members = [
+                index
+                for index in torch.nonzero(row, as_tuple=False).reshape(-1).tolist()
+                if int(index) in active
+            ]
+            for first, second in zip(members, members[1:]):
+                adjacency[int(first)].add(int(second))
+                adjacency[int(second)].add(int(first))
     result: list[tuple[int, ...]] = []
     seen: set[int] = set()
     for start in sorted(active):

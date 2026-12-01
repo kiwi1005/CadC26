@@ -80,7 +80,7 @@ untrained baseline outputs cannot alter family routing or candidate selection.
 
 ## Visual tendency audit
 
-![P7 tendency summary](../assets/hcfp5090-p7-dual-island-full100/placement_tendencies.png)
+![P7 tendency summary](../../../assets/hcfp5090-p7-dual-island-full100/placement_tendencies.png)
 
 P7 changes the selected geometry in the intended direction without treating
 utilization as the objective:
@@ -97,7 +97,7 @@ Pareto frontier, not a fixed utilization band.
 
 ### Remaining diagnostic cases
 
-![Cases 70, 89, 93 and 98](../assets/hcfp5090-p7-dual-island-full100/diagnostic_70_89_93_98.png)
+![Cases 70, 89, 93 and 98](../../../assets/hcfp5090-p7-dual-island-full100/diagnostic_70_89_93_98.png)
 
 - Cases 70 and 89 remain dense vertical-stripe layouts. Their utilization is
   already about 0.95; the blockers are relative soft violation around 0.9 and

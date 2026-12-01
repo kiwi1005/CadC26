@@ -37,4 +37,3 @@ Artifacts:
 **REJECT ranker promotion; KEEP replay, family identity and shadow audit.**
 
 The current observable proxy remains the active selector. More iterations on the same small candidate-only ranker are not justified until candidate-specific topology or exact post-tail targets provide additional signal.
-

@@ -63,4 +63,3 @@ Ruff: passed
 git diff --check: passed
 validation report: 100 cases parsed deterministically
 ```
-

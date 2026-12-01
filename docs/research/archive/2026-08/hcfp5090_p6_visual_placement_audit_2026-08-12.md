@@ -14,7 +14,7 @@ Generated assets:
 - four block-count contact sheets and one B*-Tree-win contact sheet
 - `docs/assets/hcfp5090-p6-full100/placement_tendencies.png`
 
-![Full100 tendency summary](../assets/hcfp5090-p6-full100/placement_tendencies.png)
+![Full100 tendency summary](../../../assets/hcfp5090-p6-full100/placement_tendencies.png)
 
 ## Observed placement tendencies
 
@@ -52,9 +52,9 @@ Cases 70 and 89 are already dense:
 | 70 | 0.9499 | 0.0185 | 1.5102 | 0.8983 | 9.999999 |
 | 89 | 0.9499 | 0.0041 | 1.4698 | 0.9245 | 9.999999 |
 
-![Case 70](../assets/hcfp5090-p6-full100/current/case_070.png)
+![Case 70](../../../assets/hcfp5090-p6-full100/current/case_070.png)
 
-![Case 89](../assets/hcfp5090-p6-full100/current/case_089.png)
+![Case 89](../../../assets/hcfp5090-p6-full100/current/case_089.png)
 
 Further compaction is the wrong experiment for these two cases. Their dominant problem is constraint/contact topology, followed by HPWL. Both images show tall stripe packing with little area headroom left.
 
@@ -64,11 +64,11 @@ Cases such as 21, 61, 82, 93 and 98 contain disconnected-looking islands, long e
 
 Case 93 is the clearest remaining area-dominated example: utilization 0.2262, area gap 3.2484 and a large left cluster separated from a lower-right island.
 
-![Case 93](../assets/hcfp5090-p6-full100/current/case_093.png)
+![Case 93](../../../assets/hcfp5090-p6-full100/current/case_093.png)
 
 Case 98 improved substantially after adding B*-Tree, but still forms a narrow vertical column with utilization 0.4156 and HPWL gap 2.1455.
 
-![Case 98](../assets/hcfp5090-p6-full100/current/case_098.png)
+![Case 98](../../../assets/hcfp5090-p6-full100/current/case_098.png)
 
 ### 5. B*-Tree supplies real geometric diversity
 
@@ -80,19 +80,19 @@ B*-Tree produced 23 improvements and zero regressions on full100.
 
 Case 61 shows the main rescue pattern: a spread-out placement becomes a compact left/bottom structure, moving cost from 9.999999 to 8.739115.
 
-![Case 61 B*-Tree comparison](../assets/hcfp5090-p6-full100/btree-wins/case_061_comparison.png)
+![Case 61 B*-Tree comparison](../../../assets/hcfp5090-p6-full100/btree-wins/case_061_comparison.png)
 
 ## Contact sheets
 
-![Cases 0-29](../assets/hcfp5090-p6-full100/cases_000_029_contact_sheet.png)
+![Cases 0-29](../../../assets/hcfp5090-p6-full100/cases_000_029_contact_sheet.png)
 
-![Cases 30-59](../assets/hcfp5090-p6-full100/cases_030_059_contact_sheet.png)
+![Cases 30-59](../../../assets/hcfp5090-p6-full100/cases_030_059_contact_sheet.png)
 
-![Cases 60-84](../assets/hcfp5090-p6-full100/cases_060_084_contact_sheet.png)
+![Cases 60-84](../../../assets/hcfp5090-p6-full100/cases_060_084_contact_sheet.png)
 
-![Cases 85-99](../assets/hcfp5090-p6-full100/cases_085_099_contact_sheet.png)
+![Cases 85-99](../../../assets/hcfp5090-p6-full100/cases_085_099_contact_sheet.png)
 
-![B*-Tree unique wins](../assets/hcfp5090-p6-full100/btree_unique_wins_contact_sheet.png)
+![B*-Tree unique wins](../../../assets/hcfp5090-p6-full100/btree_unique_wins_contact_sheet.png)
 
 ## Decision and next experiments
 

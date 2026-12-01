@@ -69,8 +69,43 @@ guarded portfolio 均未改動。
 
 step 500 是 best checkpoint；之後兩個 checkpoint 未改善 Case70，依 gate 停止。這支持把已驗證的 contact operator 做成 teacher-action experiment，但尚不足以 promotion 到 production solver。
 
-## 驗證與下一個最小實驗
+## 驗證
 
 已通過：14 個 focused tests（contact policy、MIB patch、boundary skeleton、contact patch、B*-Tree）、`py_compile`、Ruff，且 best checkpoint fresh replay 為 hard feasible（`B/G/M = 24/18/5`、cost `8.646254`）。
 
-下一步只需選一個仍未證實的單一 hypothesis：以 P10 winner 為 incumbent，測試 MIB local repair 是否能在不回退 boundary/group 與 HPWL 的條件下減少一個 MIB debt。不要直接開始 boundary/shape/tree Transformer，也不要把這個 sidecar promotion 到 `solve()`。
+## Post-winner MIB gate（2026-08-20）
+
+**Hypothesis**
+
+以 P10 winner 為 incumbent，既有 MIB local repair 能在不回退
+boundary/group、HPWL 與 hard feasibility 的條件下，把 MIB debt 從 5
+降到至少 4，且 cost 低於 `8.642094`。
+
+**Changed**
+
+只在既有 P10 runner 中暫接 `mib_anchor_patch_candidates` 執行一次；結論
+產生後已移除該 rejected-only runner 邏輯，未改 production solver。
+
+**Experiment**
+
+Case70 P10 winner，placement SHA-256
+`d4e1d5d42b9ad0c8fe386f6727b8238427aa38a0c71ec7fc9857fc2712f431ed`；
+最多 16 candidates，exact verifier 與原 evaluator gate。
+
+**Result**
+
+`generated=0`、`admitted=0`；incumbent 維持 cost `8.642094`、
+`B/G/M = 23/19/5`、HPWL gap `1.494885`、hard feasible。結果 artifact：
+`artifacts/experiments/p10_case70/mib_after_winner.json`，SHA-256
+`a9467180fbdcbb8b8d3f10f53e82cd2b66c3c6f5cee2bdab3a3f952db858954d`。
+
+**Decision**
+
+**REJECT。** 既有 MIB local operator 在改善後的 Case70 state 上沒有任何
+exact-feasible proposal；這是 action-space ceiling，不是 selector 或 candidate
+budget 問題，不擴 budget、不新增 MIB expert。
+
+**Next experiment**
+
+若續推 deterministic QoR，下一個單一 hypothesis 是 HPWL-directed tree move；
+仍先用單 case gate，不啟動 Transformer、full100 或 production promotion。

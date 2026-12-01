@@ -83,10 +83,10 @@ action space 的豐富度（patch-level generator）與其他 soft debt 種類�
 
 資源轉向真正的 bottleneck（依 2026-08-13 視覺診斷與 grill batch）：
 HPWL 是唯一全場為正的 gap、sparse fragmentation（61/93/98）與 dense
-contact debt（70/89）已由 BFOD patch generator 覆蓋。下一刀候選：
-以 P8 winner 為 incumbent 的 **MIB local repair 單假設實驗**
-（P10 文件已預告）或 **HPWL-directed tree move**——兩者都是 deterministic
-sidecar，不涉 learned ranker。
+contact debt（70/89）已由 BFOD patch generator 覆蓋。P10 winner 上的
+**MIB local repair 單假設實驗已 REJECT**：既有 operator 產生 `0` 個
+exact-feasible proposal，因此不擴 budget、不新增 MIB expert。下一刀只保留
+**HPWL-directed tree move**；仍是 deterministic sidecar，不涉 learned ranker。
 
 Observed but not blocking current experiment: replay generation 平行化
 （10K/50K scaling 的前置工程）隨 scaling 取消而不再需要；戰鬥腳本的

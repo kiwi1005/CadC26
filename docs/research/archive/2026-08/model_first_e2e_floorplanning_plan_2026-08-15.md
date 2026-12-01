@@ -203,9 +203,15 @@ G1（10K, 106–120 主桶）
 - G1A direct compile 已完成並 **REJECT**：strict fixed-shape-only replay 在
   512 source-heldout / K=4 共 2,048 programs 上為 `0/2048` hard-feasible；
   詳見 `p12_g1a_direct_generation_compile_decision_2026-08-15.md`。
-- `t=0.6` 無訓練 partial-context pilot 亦 **REJECT**：四個 frozen sources
-  皆 `0/4` source success，故不擴 32/512；下一刀只允許同 checkpoint 的
-  小型 partial-context fine-tune，先過同一四-source kill gate。
+- `t=0.6` 無訓練 partial-context proxy **REJECT** 後，最小 fine-tune gate 亦
+  **REJECT**：32 train sources / 200 steps 雖使 loss `0.900315 → 0.794228`，
+  但 corrected raw K=4 compile 前後皆為 `2/4` sources、`8/16` programs。
+  不加 steps/資料，不啟動 Phase 3；詳見
+  `p12_t06_partial_reconstruction_pilot_2026-08-18.md`。
+- P12 至此關閉，資源切回 deterministic QoR。第一個 post-P12 gate 以 P10
+  Case70 winner 測既有 MIB local repair，結果 `0` proposals，**REJECT**；
+  不保留 rejected runner 邏輯。若續推，下一個單一 hypothesis 是
+  HPWL-directed tree move。
 
 ## 8. 不變的邊界（承襲 solver boundary invariants）
 

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import torch
 
 from hcfp.frame_core import (
+    frame_contraction_candidates,
     frame_core_candidates,
     frame_core_lns,
     identify_bbox_witnesses,
@@ -94,6 +95,35 @@ def test_frame_core_moves_group_component_without_expanding_frame() -> None:
     assert torch.equal(candidate.placement[[0, 2]], boxes[[0, 2]])
 
 
+def test_frame_core_can_move_disconnected_group_clusters_separately() -> None:
+    case = _case(6, groups=((1, 2, 3, 4),))
+    boxes = torch.tensor(
+        (
+            (0.0, 0.0, 1.0, 1.0),
+            (2.0, 0.0, 1.0, 1.0),
+            (3.0, 0.0, 1.0, 1.0),
+            (6.0, 0.0, 1.0, 1.0),
+            (7.0, 0.0, 1.0, 1.0),
+            (9.0, 0.0, 1.0, 1.0),
+        )
+    )
+
+    result = frame_core_lns(
+        case,
+        boxes,
+        top_k=0,
+        max_candidates=16,
+        split_group_components=True,
+    )
+
+    assert result.components == ((1, 2), (3, 4))
+    assert any(
+        grouping_violation(case, candidate.placement) == 0
+        and verify_feasible(case, candidate.placement)
+        for candidate in result.candidates
+    )
+
+
 def test_frame_core_protects_preplaced_witness_and_keeps_exact_geometry() -> None:
     case = _case(3, groups=((0, 1),), preplaced=(0,))
     boxes = torch.tensor(
@@ -154,3 +184,61 @@ def test_frame_core_accepts_hpwl_only_improvement_with_same_soft_count() -> None
     assert candidates
     assert any(total_hpwl(case, candidate) < before for candidate in candidates)
     assert all(verify_feasible(case, candidate) for candidate in candidates)
+
+
+def test_frame_core_can_release_duplicate_bbox_witness() -> None:
+    weights = torch.zeros((4, 4))
+    weights[0, 2] = weights[2, 0] = 4.0
+    case = _case(4, b2b=weights)
+    boxes = torch.tensor(
+        (
+            (0.0, 1.0, 1.0, 1.0),
+            (0.0, 0.0, 1.0, 1.0),
+            (4.0, 1.0, 1.0, 1.0),
+            (4.0, 3.0, 1.0, 1.0),
+        )
+    )
+
+    candidates = frame_core_candidates(case, boxes, top_k=1, max_candidates=8)
+
+    assert any(candidate[0, 0] > 0.0 for candidate in candidates)
+    assert all(torch.equal(candidate[1], boxes[1]) for candidate in candidates)
+    assert all(verify_feasible(case, candidate) for candidate in candidates)
+
+
+def test_frame_contraction_moves_complete_side_to_first_contact() -> None:
+    case = _case(4)
+    boxes = torch.tensor(
+        (
+            (0.0, 0.0, 1.0, 1.0),
+            (0.0, 2.0, 1.0, 1.0),
+            (3.0, 0.0, 1.0, 1.0),
+            (5.0, 3.0, 1.0, 1.0),
+        )
+    )
+
+    candidates = frame_contraction_candidates(case, boxes)
+
+    contracted = next(candidate for candidate in candidates if candidate.strategy == "contract_left")
+    assert contracted.members == (0, 1)
+    assert torch.equal(contracted.placement[[0, 1], 0], torch.tensor([2.0, 2.0]))
+    assert verify_feasible(case, contracted.placement)
+
+
+def test_frame_contraction_moves_forward_contact_closure() -> None:
+    case = _case(4)
+    boxes = torch.tensor(
+        (
+            (0.0, 0.0, 1.0, 1.0),
+            (1.0, 0.0, 1.0, 1.0),
+            (4.0, 0.0, 1.0, 1.0),
+            (5.0, 3.0, 1.0, 1.0),
+        )
+    )
+
+    candidates = frame_contraction_candidates(case, boxes)
+
+    contracted = next(candidate for candidate in candidates if candidate.strategy == "contract_left")
+    assert contracted.members == (0, 1)
+    assert torch.equal(contracted.placement[[0, 1], 0], torch.tensor([2.0, 3.0]))
+    assert verify_feasible(case, contracted.placement)

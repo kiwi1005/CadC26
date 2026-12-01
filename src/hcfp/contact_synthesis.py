@@ -17,10 +17,16 @@ import torch
 from hcfp.case import FloorplanCase
 from hcfp.constraints.contact_tree import extract_contacts
 from hcfp.constraints.construction import _contact_targets
-from hcfp.verify import grouping_violation, verify_feasible
+from hcfp.verify import (
+    boundary_missing,
+    grouping_violation,
+    mib_violation,
+    verify_feasible,
+)
 
 
 Tensor = torch.Tensor
+_OPPOSITE_SIDE = {"left": "right", "right": "left", "above": "below", "below": "above"}
 
 
 @dataclass(frozen=True)
@@ -92,6 +98,18 @@ class ContactSynthesis:
         """Return the first deterministic bridge suggestion, if any."""
 
         return self.bridge_members[0] if self.bridge_members else None
+
+
+@dataclass(frozen=True)
+class ContactReshapeCandidate:
+    """One exact-safe equal-area bridge reshape."""
+
+    placement: Tensor
+    group_index: int
+    bridge_member: int
+    anchor_member: int
+    side: str
+    alignment: str
 
 
 def synthesize_contact_obligations(
@@ -271,10 +289,211 @@ def apply_contact_obligations(
     return tuple(candidate.detach().cpu() for candidate in candidates)
 
 
+def reshape_contact_obligations(
+    case: FloorplanCase,
+    placements: Any,
+    *,
+    synthesis: ContactSynthesis | None = None,
+    verify_case: Any | None = None,
+    max_candidates: int = 16,
+) -> tuple[ContactReshapeCandidate, ...]:
+    """Stretch one flexible bridge across a gap while preserving its area."""
+
+    if int(max_candidates) < 0:
+        raise ValueError("max_candidates must be non-negative")
+    if not max_candidates:
+        return ()
+    boxes = _boxes(placements, int(case.n))
+    preplaced = _preplaced_mask(case, int(case.n))
+    fixed = torch.as_tensor(case.fixed_mask, dtype=torch.bool, device="cpu")
+    mib = torch.as_tensor(case.mib_membership, dtype=torch.bool, device="cpu")
+    protected = preplaced | fixed | (mib.any(dim=0) if mib.numel() else False)
+    gate_case = verify_case or case
+    before_boundary = int(torch.count_nonzero(boundary_missing(gate_case, boxes)))
+    before_grouping = grouping_violation(gate_case, boxes)
+    before_mib = mib_violation(gate_case, boxes)
+    synthesis = synthesis or synthesize_contact_obligations(case, boxes)
+    obligations = sorted(
+        synthesis.obligations + synthesis.candidate_edges,
+        key=_candidate_order,
+    )
+    requests = [
+        (int(obligation.group_index), bridge, anchor, side)
+        for obligation in obligations
+        for bridge, anchor, side in (
+            (
+                int(obligation.moving_member),
+                int(obligation.anchor_member),
+                obligation.side,
+            ),
+            (
+                int(obligation.anchor_member),
+                int(obligation.moving_member),
+                _OPPOSITE_SIDE[obligation.side],
+            ),
+        )
+    ]
+    for group_index, first, second in _alternative_contact_pairs(
+        boxes, synthesis, max_pairs=max(16, max_candidates * 8)
+    ):
+        for bridge, anchor in ((first, second), (second, first)):
+            requests.extend(
+                (group_index, bridge, anchor, side)
+                for side in ("left", "right", "above", "below")
+            )
+    found: list[ContactReshapeCandidate] = []
+    seen: set[tuple[float, ...]] = set()
+    for group_index, bridge, anchor, side in requests:
+        if bool(protected[bridge]):
+            continue
+        for alignment in ("low", "high", "self_low", "self_high"):
+            candidate = _reshape_bridge(
+                boxes,
+                bridge,
+                anchor,
+                side,
+                alignment,
+            )
+            if candidate is None or not verify_feasible(gate_case, candidate):
+                continue
+            if (
+                grouping_violation(gate_case, candidate) >= before_grouping
+                or int(torch.count_nonzero(boundary_missing(gate_case, candidate)))
+                > before_boundary
+                or mib_violation(gate_case, candidate) > before_mib
+            ):
+                continue
+            key = tuple(round(float(value), 12) for value in candidate.reshape(-1))
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(
+                ContactReshapeCandidate(
+                    candidate,
+                    group_index,
+                    bridge,
+                    anchor,
+                    side,
+                    alignment,
+                )
+            )
+            if len(found) >= max_candidates:
+                return tuple(found)
+    return tuple(found)
+
+
+def _alternative_contact_pairs(
+    boxes: Tensor,
+    synthesis: ContactSynthesis,
+    *,
+    max_pairs: int,
+) -> tuple[tuple[int, int, int], ...]:
+    ranked: list[tuple[float, int, int, int]] = []
+    for group_index, components in enumerate(synthesis.component_groups):
+        for first_index, first_component in enumerate(components):
+            for second_component in components[first_index + 1 :]:
+                for first in first_component:
+                    for second in second_component:
+                        first_box = boxes[first]
+                        second_box = boxes[second]
+                        dx = max(
+                            0.0,
+                            max(float(first_box[0]), float(second_box[0]))
+                            - min(
+                                float(first_box[0] + first_box[2]),
+                                float(second_box[0] + second_box[2]),
+                            ),
+                        )
+                        dy = max(
+                            0.0,
+                            max(float(first_box[1]), float(second_box[1]))
+                            - min(
+                                float(first_box[1] + first_box[3]),
+                                float(second_box[1] + second_box[3]),
+                            ),
+                        )
+                        ranked.append((dx + dy, group_index, first, second))
+    ranked.sort()
+    return tuple(row[1:] for row in ranked[:max_pairs])
+
+
 # Name used by experiment scripts that treat each geometry constructor as a
 # candidate family.  Keep the alias tiny rather than introducing a wrapper
 # object or a second candidate representation.
 contact_synthesis_candidates = apply_contact_obligations
+
+
+def _reshape_bridge(
+    boxes: Tensor,
+    bridge: int,
+    anchor: int,
+    side: str,
+    alignment: str,
+) -> Tensor | None:
+    bx, by, bw, bh = (float(value) for value in boxes[bridge])
+    ax, ay, aw, ah = (float(value) for value in boxes[anchor])
+    area = bw * bh
+    if side == "left":
+        width = ax - bx
+        height = area / width if width > 0.0 else 0.0
+        y = _aligned_coordinate(alignment, by, bh, ay, ah, height)
+        row = (bx, y, width, height)
+    elif side == "right":
+        width = bx + bw - (ax + aw)
+        height = area / width if width > 0.0 else 0.0
+        y = _aligned_coordinate(alignment, by, bh, ay, ah, height)
+        row = (
+            ax + aw,
+            y,
+            width,
+            height,
+        )
+    elif side == "above":
+        height = by + bh - (ay + ah)
+        width = area / height if height > 0.0 else 0.0
+        x = _aligned_coordinate(alignment, bx, bw, ax, aw, width)
+        row = (
+            x,
+            ay + ah,
+            width,
+            height,
+        )
+    elif side == "below":
+        height = ay - by
+        width = area / height if height > 0.0 else 0.0
+        x = _aligned_coordinate(alignment, bx, bw, ax, aw, width)
+        row = (
+            x,
+            by,
+            width,
+            height,
+        )
+    else:
+        return None
+    if not all(torch.isfinite(torch.tensor(row))) or row[2] <= 0.0 or row[3] <= 0.0:
+        return None
+    candidate = boxes.clone()
+    candidate[bridge] = candidate.new_tensor(row)
+    return candidate
+
+
+def _aligned_coordinate(
+    alignment: str,
+    bridge_low: float,
+    bridge_span: float,
+    anchor_low: float,
+    anchor_span: float,
+    new_span: float,
+) -> float:
+    if alignment == "low":
+        return anchor_low
+    if alignment == "high":
+        return anchor_low + anchor_span - new_span
+    if alignment == "self_low":
+        return bridge_low
+    if alignment == "self_high":
+        return bridge_low + bridge_span - new_span
+    raise ValueError(f"unknown alignment {alignment!r}")
 
 
 def _boxes(value: Any, n: int) -> Tensor:
@@ -532,8 +751,10 @@ def _minimum_spanning_tree(
 
 __all__ = [
     "ContactObligation",
+    "ContactReshapeCandidate",
     "ContactSynthesis",
     "apply_contact_obligations",
     "contact_synthesis_candidates",
+    "reshape_contact_obligations",
     "synthesize_contact_obligations",
 ]

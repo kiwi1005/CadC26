@@ -19,7 +19,7 @@ Primary evidence:
 - `artifacts/reports/hcfp5090-q6-case-diagnosis-official100-seed7001.json`;
 - `artifacts/reports/hcfp5090-q6-case-diagnosis-official100-seed7001.csv`;
 - `artifacts/reports/hcfp5090-q6-cap-attribution-official100-seed7001.json`;
-- `docs/research/hcfp5090_q6_release_results_2026-08-08.md`.
+- `docs/research/archive/2026-08/hcfp5090_q6_release_results_2026-08-08.md`.
 
 The reconstructed boundary, grouping, and MIB counts reproduce `violations_relative` for all 100 cases in both analytic and Q5-shadow lanes. This makes the per-constraint totals below exact for this evidence snapshot. Raw, projected, and post-repair stages are not present in the Q6 benchmark rows, so this report cannot attribute a particular final violation to one tail substage.
 
@@ -236,12 +236,9 @@ Recommendation: A. It is specific enough to falsify the repair strategy and prot
 
 Recommendation: A. It preserves research throughput without confusing local `RuntimeFactor=1` evidence with submission readiness.
 
-## ADR candidates after the grill
+## Decisions retained after the grill
 
-The accepted decisions are recorded in:
-
-1. `docs/adr/0001-use-exact-cap-margin-for-development.md`;
-2. `docs/adr/0002-preserve-constraints-before-expanding-search.md`;
-3. `docs/adr/0003-route-a-solver-portfolio-by-case-signature.md`.
-
-The domain terms resolved during this diagnosis are recorded in the repository root `CONTEXT.md`.
+The surviving rules—use exact cap margin for development, preserve constructed
+constraints before widening search, and route by case signature—are consolidated
+in the repository-root `AGENTS.md` and `CONTEXT.md`. The original three-line ADR
+stubs were removed during the documentation consolidation.

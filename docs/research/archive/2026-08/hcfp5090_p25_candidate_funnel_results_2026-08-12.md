@@ -58,4 +58,3 @@ Artifacts:
 
 - `artifacts/benchmarks/hcfp5090-p25-candidate-funnel-cases88-89-93-98.json`
 - `artifacts/benchmarks/hcfp5090-p25-weighted-proxy-large15.json`
-

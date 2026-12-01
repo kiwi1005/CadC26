@@ -30,6 +30,137 @@ class MibPatchCandidate:
     mib_after: int
 
 
+def mib_anchor_snap_candidates(
+    case: Any,
+    placements: Any,
+    *,
+    verify_case: Any | None = None,
+    max_candidates: int = 4,
+) -> tuple[MibPatchCandidate, ...]:
+    """Snap a movable MIB shape to a hard anchor or nearby peer shape."""
+
+    source = torch.as_tensor(placements, dtype=torch.float64, device="cpu").clone()
+    if source.ndim != 2 or source.shape[1] != 4:
+        raise ValueError("placements must have shape [N,4]")
+    if max_candidates <= 0:
+        return ()
+    n = len(source)
+    membership = _membership(case, n)
+    fixed = _mask(case, "fixed_mask", n)
+    hard = fixed | _mask(case, "preplaced_mask", n)
+    areas = _areas(case, source)
+    before = mib_violation(case, source)
+    if before <= 0:
+        return ()
+    proposals = []
+    for group_index, row in enumerate(membership):
+        members = tuple(
+            int(index)
+            for index in torch.nonzero(row, as_tuple=False).reshape(-1).tolist()
+        )
+        anchors = [member for member in members if bool(hard[member])]
+        if anchors:
+            anchor = anchors[0]
+            shape = tuple(float(value) for value in source[anchor, 2:4].tolist())
+            if all(
+                _same_shape(source[member, 2:4], shape) for member in anchors
+            ) and _area_compatible(areas[list(members)], shape):
+                anchor_key = tuple(round(value, 4) for value in shape)
+                for target in members:
+                    values = source[target, 2:4]
+                    if bool(hard[target]) or max(
+                        abs(float(values[0]) - shape[0]),
+                        abs(float(values[1]) - shape[1]),
+                    ) > 1.0e-3:
+                        continue
+                    if (
+                        tuple(round(float(value), 4) for value in values)
+                        == anchor_key
+                    ):
+                        continue
+                    proposals.append(
+                        (
+                            0,
+                            _shape_distance(values, shape),
+                            group_index,
+                            target,
+                            anchor,
+                            shape,
+                            None,
+                        )
+                    )
+        for target in members:
+            if bool(hard[target]):
+                continue
+            target_shape = source[target, 2:4]
+            target_key = tuple(round(float(value), 4) for value in target_shape)
+            peers = {}
+            for peer in members:
+                shape = tuple(float(value) for value in source[peer, 2:4].tolist())
+                shape_key = tuple(round(value, 4) for value in shape)
+                if (
+                    peer != target
+                    and shape_key != target_key
+                    and shape_key not in peers
+                    and _area_compatible(areas[list(members)], shape)
+                ):
+                    peers[shape_key] = (peer, shape)
+            proposals.extend(
+                (
+                    1,
+                    _shape_distance(target_shape, shape),
+                    group_index,
+                    target,
+                    peer,
+                    shape,
+                    alignment,
+                )
+                for peer, shape in peers.values()
+                for alignment in ("center", "ll", "lr", "ul", "ur")
+            )
+
+    found: list[MibPatchCandidate] = []
+    seen: set[tuple[float, ...]] = set()
+    for kind, _, group_index, target, anchor, shape, alignment in sorted(proposals):
+        candidate = source.clone()
+        values = candidate[target, 2:4]
+        if kind == 0:
+            candidate[target, :2] += values - candidate.new_tensor(shape)
+        elif alignment == "center":
+            candidate[target, :2] += (values - candidate.new_tensor(shape)) * 0.5
+        else:
+            delta = values - candidate.new_tensor(shape)
+            if alignment in {"lr", "ur"}:
+                candidate[target, 0] += delta[0]
+            if alignment in {"ul", "ur"}:
+                candidate[target, 1] += delta[1]
+        candidate[target, 2:4] = candidate.new_tensor(shape)
+        if not verify_feasible(verify_case or case, candidate):
+            continue
+        after = mib_violation(case, candidate)
+        if after >= before:
+            continue
+        key = tuple(round(float(value), 10) for value in candidate.reshape(-1))
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(
+            MibPatchCandidate(
+                candidate,
+                group_index,
+                anchor,
+                target,
+                (target,),
+                shape,
+                before,
+                after,
+            )
+        )
+        if len(found) >= max_candidates:
+            break
+    return tuple(found)
+
+
 def mib_anchor_patch_candidates(
     case: Any,
     placements: Any,
@@ -364,4 +495,8 @@ def _field(source: Any, name: str) -> Any:
     return source.get(name) if isinstance(source, dict) else getattr(source, name, None)
 
 
-__all__ = ["MibPatchCandidate", "mib_anchor_patch_candidates"]
+__all__ = [
+    "MibPatchCandidate",
+    "mib_anchor_patch_candidates",
+    "mib_anchor_snap_candidates",
+]

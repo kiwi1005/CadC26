@@ -1,0 +1,6 @@
+{
+  "defaultHarness": "codex",
+  "harnessByTask": {},
+  "modelByTask": {},
+  "maxConcurrency": 2
+}

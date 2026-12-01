@@ -13,7 +13,7 @@ CCRL 下一刀是 representation、mask 還是 evaluation。
   跑 model Top-4 → exact decode，分解 miss factors（target / anchor / side /
   patch_budget / role_swap）與 derived factors（teacher/top1 component 關係），
   並對照 teacher decode 幾何與 debt outcome。無模型改動、無 cache 改寫。
-- `docs/research/ccrl_gate_d_decision_provenance_2026-08-15.md`（新）：
+- `docs/research/archive/2026-08/ccrl_gate_d_decision_provenance_2026-08-15.md`（新）：
   記錄 Gate D `historical 99% -> REJECT` 與 `approved 95% -> PASS` 的
   decision provenance，歷史 artifact 不動。
 

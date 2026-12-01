@@ -7,8 +7,8 @@
 
 > 狀態基準：2026-08-01，分支 `feat/hcfp5090-greenfield`
 
-本文件把 [`HCFP5090_完整技術報告.md`](../../HCFP5090_完整技術報告.md)
-與 [`HCFP5090_中文完整方案_2026-08-01`](../../HCFP5090_中文完整方案_2026-08-01/)
+本文件把 [`HCFP5090_完整技術報告.md`](../../../archive/design-2026-08-01/HCFP5090_完整技術報告.md)
+與 [`2026-08-01 greenfield 設計包`](../../../archive/design-2026-08-01/)
 轉成可逐項執行、驗證與停止的工程任務。高階架構仍以
 [`hcfp5090_greenfield_plan.md`](hcfp5090_greenfield_plan.md) 為準；本文件只負責
 任務順序、依賴、產物與 promotion gate。

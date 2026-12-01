@@ -63,10 +63,17 @@ def dense_contact_patch_candidates(
             continue
         distance = torch.abs(centers - 0.5 * (centers[bridge] + centers[anchor])).sum(1)
         nearest = torch.argsort(distance, stable=True).tolist()
+        patches = []
+        natural = _closed_patch(boxes, {bridge, anchor}, limit=sizes[-1])
+        if natural is not None:
+            patches.append(natural)
         for size in sizes:
             seed = {bridge, anchor, *nearest[: max(0, size - 2)]}
             members = _closed_patch(boxes, seed, limit=size)
-            if members is None or bool(protected[list(members)].any()):
+            if members is not None and members not in patches:
+                patches.append(members)
+        for members in patches:
+            if bool(protected[list(members)].any()):
                 continue
             bounds = _bounds(boxes[list(members)])
             for side in ("left", "right", "bottom", "top"):
@@ -83,7 +90,7 @@ def dense_contact_patch_candidates(
                 ):
                     continue
                 after = grouping_violation(case, candidate)
-                if after >= before:
+                if after > before:
                     continue
                 key = tuple(round(float(value), 10) for value in candidate.reshape(-1))
                 if key in seen:

@@ -68,18 +68,18 @@ blocks outside an inferred outline receive a red border.
 
 | Cases | PNGs |
 | --- | --- |
-| 85 / 86 | [85](../assets/hcfp5090-p0-large15/case_85.png) · [86](../assets/hcfp5090-p0-large15/case_86.png) |
-| 87 / 88 | [87](../assets/hcfp5090-p0-large15/case_87.png) · [88](../assets/hcfp5090-p0-large15/case_88.png) |
-| 89 / 90 | [89](../assets/hcfp5090-p0-large15/case_89.png) · [90](../assets/hcfp5090-p0-large15/case_90.png) |
-| 91 / 92 | [91](../assets/hcfp5090-p0-large15/case_91.png) · [92](../assets/hcfp5090-p0-large15/case_92.png) |
-| 93 / 94 | [93](../assets/hcfp5090-p0-large15/case_93.png) · [94](../assets/hcfp5090-p0-large15/case_94.png) |
-| 95 / 96 | [95](../assets/hcfp5090-p0-large15/case_95.png) · [96](../assets/hcfp5090-p0-large15/case_96.png) |
-| 97 / 98 | [97](../assets/hcfp5090-p0-large15/case_97.png) · [98](../assets/hcfp5090-p0-large15/case_98.png) |
-| 99 | [99](../assets/hcfp5090-p0-large15/case_99.png) |
+| 85 / 86 | [85](../../../assets/hcfp5090-p0-large15/case_85.png) · [86](../../../assets/hcfp5090-p0-large15/case_86.png) |
+| 87 / 88 | [87](../../../assets/hcfp5090-p0-large15/case_87.png) · [88](../../../assets/hcfp5090-p0-large15/case_88.png) |
+| 89 / 90 | [89](../../../assets/hcfp5090-p0-large15/case_89.png) · [90](../../../assets/hcfp5090-p0-large15/case_90.png) |
+| 91 / 92 | [91](../../../assets/hcfp5090-p0-large15/case_91.png) · [92](../../../assets/hcfp5090-p0-large15/case_92.png) |
+| 93 / 94 | [93](../../../assets/hcfp5090-p0-large15/case_93.png) · [94](../../../assets/hcfp5090-p0-large15/case_94.png) |
+| 95 / 96 | [95](../../../assets/hcfp5090-p0-large15/case_95.png) · [96](../../../assets/hcfp5090-p0-large15/case_96.png) |
+| 97 / 98 | [97](../../../assets/hcfp5090-p0-large15/case_97.png) · [98](../../../assets/hcfp5090-p0-large15/case_98.png) |
+| 99 | [99](../../../assets/hcfp5090-p0-large15/case_99.png) |
 
 Representative case:
 
-![Case 89 with explicit bbox semantics](../assets/hcfp5090-p0-large15/case_89.png)
+![Case 89 with explicit bbox semantics](../../../assets/hcfp5090-p0-large15/case_89.png)
 
 ## P1 inference contract
 

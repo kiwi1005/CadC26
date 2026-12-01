@@ -1,193 +1,69 @@
-# HCFP-5090
+# CadC26 / HCFP-5090
 
-Greenfield heterogeneous collective floorplanner for ICCAD 2026 FloorSet cases
-(`21 <= N <= 120`). This branch contains only the new HCFP path:
+本專案是 ICCAD 2026 FloorSet Challenge 的研究型 floorplanning solver，目標依序為：提升 strict FloorSet QoR、改善 106–120 blocks 高權重案例、增加穿越官方 cost cap 的案例，同時維持 hard feasibility。
 
-```text
-official case tensors
-  -> deterministic safe incumbent
-  -> FP32 batched collective dynamics
-  -> batched disjunctive projection (BDP)
-  -> exact-compatible verification
-  -> incumbent-preserving submission output
-```
+這不是通用 floorplanning framework。研究預設採用「矛盾 → 假設 → 最小實驗 → 指標 → KEEP / MODIFY / REJECT」，正式 submission 路徑只接納通過 exact gate 的方法。
 
-The default contest lane is deliberately analytic and dependency-light. The
-repository also contains trainable SCENE/POP-INIT/rectified-flow/controller/
-ranker components, auditable tar shards, versioned checkpoints, and an opt-in
-learned initializer. Learned weights remain default-off until exact post-BDP
-promotion evidence exists.
+## 目前狀態
 
-## Quick start
+- 正式入口為 [`submission/optimizer.py`](submission/optimizer.py) 的 `solve()`；JSON stdin/stdout 包裝為 [`submission/binary_main.py`](submission/binary_main.py)。
+- 預設 runtime 使用 verified analytic lane，候選失敗或違反 hard constraints 時保留 hard-feasible fallback；learned checkpoint 為明確 opt-in。
+- P12 model-first direct generation 已收斂為 **REJECT**：strict G1A 為 `0/2048`；修正後的小型診斷仍未達 frozen 80% compile gate，partial-context fine-tune 也沒有增加 raw compile success。該路徑未接入 submission。
+- deterministic group-first tail 為 **KEEP**：S6 後接既有 sparse-region 與 boundary operator，large15 mean capped cost `8.523840 → 7.884219`，hard feasible `15/15`，capped cases `5 → 4`；Case92 跨至 `9.789544`。
+- CCRL 已完成研究仲裁：Gate D 證明模型具 repair-action generalization，但 P8 solver states 的 canonical order 中位數只需 2 次 decode，因此排序整合與資料 scaling 為 **REJECT**。
+
+完整指標與決策索引見 [`docs/research/README.md`](docs/research/README.md)；目前程式資料流與邊界見 [`docs/architecture.md`](docs/architecture.md)。
+
+## 最小執行
+
+需求：Python 3.11+、PyTorch 2.11+。
 
 ```bash
-PYTHONPATH=src python -m hcfp demo --device auto --json
-PYTHONPATH=src python -m pytest
-python scripts/audit_floorset_v10.py --fetch-cache --json
+PYTHONPATH=src python -m hcfp demo --device cpu --json
+PYTHONPATH=src python -m pytest -q tests/test_cli.py tests/test_submission.py
 ```
 
-Run an exact fallback-versus-analytic effect benchmark and emit comparison
-visualizations:
+安裝為本地 CLI 後可改用：
 
 ```bash
-PYTHONPATH=src python scripts/benchmark_hcfp.py \
-  --optimizer fallback=scripts/audit_fallback_optimizer.py \
-  --optimizer analytic=submission/optimizer.py \
-  --baseline fallback \
-  --data-path artifacts/floorset-v10 \
-  --cases 0,50,99 \
-  --device cuda \
-  --output artifacts/benchmarks/hcfp-current.json \
-  --visualize-dir artifacts/benchmarks/hcfp-current \
-  --visualize-cases 0,50,99
+python -m pip install -e .
+hcfp demo --device auto --json
 ```
 
-Render any placement/candidate JSON directly as dependency-free SVG or HTML:
+正式 optimizer 可直接 import：
+
+```python
+from submission.optimizer import solve
+```
+
+需要獨立程序時：
 
 ```bash
-PYTHONPATH=src python scripts/visualize_hcfp.py placement.json -o floorplan.svg
+python submission/binary_main.py < case.json
 ```
 
-Build a checksummed training shard, run a bounded training smoke, and profile
-the real analytic fast path:
+輸入欄位依序為 `block_count`、`area_targets`、`b2b_connectivity`、`p2b_connectivity`、`pins_pos`、`constraints`、`target_positions`；輸出為 `{"placements": [[x, y, w, h], ...]}`。
 
-```bash
-PYTHONPATH=src python scripts/build_hcfp_shards.py fixtures.json \
-  -o artifacts/shards/train-000000.tar \
-  --source FloorSet-train --source-version v10 --split train \
-  --denylist official-validation-ids.txt
-PYTHONPATH=src python scripts/train_hcfp.py artifacts/shards/train-000000.tar \
-  -o artifacts/checkpoints/hcfp-smoke.pt --steps 10 --device cuda
-PYTHONPATH=src python scripts/profile_hcfp.py --blocks 120 --candidates 32 \
-  --device cuda --output artifacts/reports/profile-n120-k32.json
-```
+## 目錄入口
 
-For the official 1.008M-case corpus, stream the extracted FloorSet-Lite files
-directly and close the exact-tail replay/ranker loop without copying the
-dataset:
+| 路徑 | 用途 |
+| --- | --- |
+| `src/hcfp/` | solver、geometry、candidate generation、exact verification 與研究模型 |
+| `submission/` | 官方 `solve()` 與 JSON binary 入口 |
+| `scripts/` | benchmark、training、audit 與一次性研究 runner |
+| `tests/` | solver 邊界與各研究元件的定向測試 |
+| `artifacts/` | dataset、checkpoint、benchmark 與實驗證據；不納入文件重排 |
+| `docs/research/active/` | 仍在使用的研究紀錄 |
+| `docs/research/archive/2026-08/` | 已結案計畫、ablation 與 negative results |
+| `docs/archive/design-2026-08-01/` | 舊 greenfield 設計包，僅供歷史參考 |
 
-```bash
-PYTHONPATH=src python scripts/train_hcfp.py \
-  --floorset-lite-root artifacts/floorset-v10 --sampling score-aware \
-  -o artifacts/checkpoints/hcfp-flow.pt --stage all --steps 3000 \
-  --population 8 --amp bf16 --ema-decay 0.999 --device cuda
-PYTHONPATH=src python scripts/generate_hcfp_replay.py \
-  --floorset-lite-root artifacts/floorset-v10 \
-  --checkpoint artifacts/checkpoints/hcfp-flow.pt \
-  --output artifacts/replay/hcfp-exact-tail.jsonl --limit 32 --device cuda
-PYTHONPATH=src python scripts/train_hcfp_ranker.py \
-  artifacts/replay/hcfp-exact-tail.jsonl \
-  --checkpoint artifacts/checkpoints/hcfp-flow.pt \
-  --output artifacts/checkpoints/hcfp-ranked.pt --steps 500 --device cuda
-PYTHONPATH=src python scripts/eval_hcfp_ranker.py \
-  --replay heldout=artifacts/replay/hcfp-exact-tail-heldout.jsonl \
-  --checkpoint ranked=artifacts/checkpoints/hcfp-ranked.pt \
-  --output artifacts/benchmarks/hcfp-ranker-regret.json --device cuda
-PYTHONPATH=src python scripts/audit_hcfp_oracle.py \
-  --data-path artifacts/floorset-v10 \
-  --checkpoint artifacts/checkpoints/hcfp-ranked.pt \
-  --output artifacts/benchmarks/hcfp-oracle-attribution.json \
-  --cases all --device cuda --population 8 --flow-steps 6
-```
+## 不變條件
 
-Build a disjoint learned-tail activation replay and run the hash-bound shadow
-training/evaluation loop:
+- 保持官方 `solve()` contract。
+- 保持合法面積與 non-overlap。
+- preplaced `(x, y, w, h)` 必須逐值保留。
+- fixed-shape `(w, h)` 必須逐值保留。
+- 不以 validation case ID 或 solution fingerprint 特化 solver，也不使用官方 validation solutions 訓練。
+- 已知可行 incumbent / fallback 不因實驗候選而退化。
 
-```bash
-PYTHONPATH=src python scripts/generate_hcfp_activation_replay.py \
-  --floorset-lite-root artifacts/floorset-v10 \
-  --checkpoint artifacts/checkpoints/hcfp-ranked.pt \
-  --output-prefix artifacts/replay/hcfp-activation \
-  --train-count 1024 --calibration-count 512 --heldout-count 512 \
-  --layouts-per-file 16 --seed 20260806 --device cuda
-PYTHONPATH=src python scripts/train_hcfp_activation.py \
-  --train-replay artifacts/replay/hcfp-activation.train.jsonl \
-  --calibration-replay artifacts/replay/hcfp-activation.calibration.jsonl \
-  --output artifacts/checkpoints/hcfp-activation.json --device cuda
-PYTHONPATH=src python scripts/eval_hcfp_activation.py \
-  --policy artifacts/checkpoints/hcfp-activation.json \
-  --training-report artifacts/checkpoints/hcfp-activation.json.training.json \
-  --replay heldout=artifacts/replay/hcfp-activation.heldout.jsonl \
-  --output artifacts/benchmarks/hcfp-activation-heldout.json
-```
-
-The trainer requires at least 32 train and 16 calibration positives by default.
-The current shadow policy failed disjoint held-out recall/skip gates, so no
-activation policy is connected to the contest runtime.
-
-The oracle audit keeps all learned candidates by default, applies the same
-analytic/BDP tail as runtime, and attributes raw and post-BDP official quality
-to fallback, analytic, and learned sources. `--tail-topk` is only for a
-secondary ranker-pruning comparison, not the primary oracle@K measurement.
-
-Set `HCFP_CHECKPOINT=/absolute/path/model.pt` to opt into the learned
-initializer. Loading is schema/hash/normalization checked; any missing,
-damaged, or incompatible checkpoint falls back to the verified analytic lane.
-For the score-dominant 106--120 block bucket, runtime enables 16 topology and
-16 constraint seeds by default. `HCFP_LARGE_CHECKPOINT` may point that bucket
-at a large-case fine-tuned checkpoint while smaller cases keep
-`HCFP_CHECKPOINT`.
-For effect attribution, benchmark `scripts/audit_learned_optimizer.py` with
-`--checkpoint learned=/absolute/path/model.pt`; this strict adapter requires a
-valid checkpoint while the per-case raw gate still retains the verified
-analytic/safe incumbent when a learned winner is not officially legal.
-If a normalized winner fails only after raw denormalization, the lane first
-reuses a verified non-fallback projected candidate; fallback-only pools retain
-the analytic replay to avoid trading quality for runtime.
-
-The official submission surface is `submission/optimizer.py`; the standalone
-JSON stdin/stdout executable is `submission/binary_main.py`. Geometry remains
-FP32 even when later learned layers use reduced precision. Preplaced geometry
-and fixed-shape dimensions are copied exactly from `target_positions`.
-
-The canonical design is [`HCFP5090_完整技術報告.md`](HCFP5090_完整技術報告.md).
-The implementation order and acceptance gates live in
-[`docs/research/hcfp5090_greenfield_plan.md`](docs/research/hcfp5090_greenfield_plan.md).
-The first complete-framework effect result is recorded in
-[`docs/research/hcfp5090_framework_effect_2026-08-01.md`](docs/research/hcfp5090_framework_effect_2026-08-01.md).
-The official-data training, exact replay, learned sidecar, 100-case benchmark,
-and current HOLD decision are recorded in
-[`docs/research/hcfp5090_training_closed_loop_2026-08-01.md`](docs/research/hcfp5090_training_closed_loop_2026-08-01.md).
-The raw-safe reselection implementation and 100-case evidence are recorded in
-[`docs/research/hcfp5090_raw_reselection_2026-08-02.md`](docs/research/hcfp5090_raw_reselection_2026-08-02.md).
-The official-baseline replay, selector training, deterministic seed contract,
-and latest 100-case HOLD decision are recorded in
-[`docs/research/hcfp5090_official_selector_results_2026-08-02.md`](docs/research/hcfp5090_official_selector_results_2026-08-02.md).
-The split-tail Pareto guard, clean-provenance validation 100, and current
-runtime-limited HOLD decision are recorded in
-[`docs/research/hcfp5090_runtime_pareto_guard_results_2026-08-02.md`](docs/research/hcfp5090_runtime_pareto_guard_results_2026-08-02.md).
-The exact-overlap vectorization, byte-identical validation 100 replay, and
-remaining median-runtime gate are recorded in
-[`docs/research/hcfp5090_runtime_vectorization_results_2026-08-02.md`](docs/research/hcfp5090_runtime_vectorization_results_2026-08-02.md).
-The training-only activation replay, shadow policy result, held-out failure,
-and explicit no-promotion decision are recorded in
-[`docs/research/hcfp5090_activation_shadow_results_2026-08-02.md`](docs/research/hcfp5090_activation_shadow_results_2026-08-02.md).
-The current large-case QoR-first checkpoint, exact 15-case result, runtime
-policy, and per-case analytic/learned PNG comparisons are recorded in
-[`docs/research/hcfp5090_qor_first_large_structure_2026-08-12.md`](docs/research/hcfp5090_qor_first_large_structure_2026-08-12.md).
-The approved next-stage task DAG for latent-outline recovery, exact-area
-treemaps, `tree_sol`-supervised B*-Trees, mask/TTO refinement, near-cap replay,
-and submission freeze is tracked in
-[`docs/research/hcfp5090_latent_outline_exact_packing_plan_2026-08-12.md`](docs/research/hcfp5090_latent_outline_exact_packing_plan_2026-08-12.md).
-The completed P0 bbox/cap evidence and the P1 training-only outline-recovery
-audit are recorded in
-[`docs/research/hcfp5090_p0_p1_outline_results_2026-08-12.md`](docs/research/hcfp5090_p0_p1_outline_results_2026-08-12.md).
-The P7 axis-dual B*-Tree, sparse-island rescue, failed challenger ablations,
-baseline-head calibration, full100 QoR result and per-case visual audit are
-recorded in
-[`docs/research/hcfp5090_p7_frontier_completion_2026-08-13.md`](docs/research/hcfp5090_p7_frontier_completion_2026-08-13.md).
-The P8 dense contact patch, boundary witness, obstacle-region and
-connectivity-aware B*-Tree experiments, including the guarded full100 result,
-are recorded in
-[`docs/research/hcfp5090_p8_constraint_topology_results_2026-08-13.md`](docs/research/hcfp5090_p8_constraint_topology_results_2026-08-13.md).
-The follow-on Case70 BFOD/P10 sidecar, learned contact-ranker experiment, and
-plan-versus-implementation status are recorded in
-[`docs/research/hcfp5090_bfod_v1_p10_progress_2026-08-14.md`](docs/research/hcfp5090_bfod_v1_p10_progress_2026-08-14.md).
-The pivot from CCRL repair-ordering (converged: no ordering premium on real
-solver states) to Model-First Structured E2E Floorplanning, including the
-frozen G1 Direct Generation Gate, is tracked in
-[`docs/research/model_first_e2e_floorplanning_plan_2026-08-15.md`](docs/research/model_first_e2e_floorplanning_plan_2026-08-15.md).
-
-Local development targets the RTX 5090. The contest-safe path targets the
-official A100 environment and does not depend on FP8, persistent workers,
-`torch.compile`, CUDA Graph capture, Shapely, SciPy, or network access.
+本機研究以 RTX 5090 為主；contest-safe 路徑以官方 A100 環境為邊界，不依賴網路、FP8、persistent worker、CUDA Graph、Shapely 或 SciPy。

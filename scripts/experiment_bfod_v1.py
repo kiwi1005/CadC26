@@ -9,7 +9,7 @@ hard verifier admit every candidate.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -33,6 +33,7 @@ from experiment_p10_case70 import (  # noqa: E402
     _official_case,
     _placement_sha256,
     _render_png,
+    _touches,
 )
 from hcfp.boundary_skeleton import boundary_skeleton_candidates  # noqa: E402
 from hcfp.btree import (  # noqa: E402
@@ -44,26 +45,131 @@ from hcfp.btree import (  # noqa: E402
 )
 from hcfp.btree_forest import btree_forest_candidates  # noqa: E402
 from hcfp.constraints.boundary_slots import construct_boundary_slots  # noqa: E402
+from hcfp.constraints.construction import _contact_targets  # noqa: E402
 from hcfp.contact_patch import dense_contact_patch_candidates  # noqa: E402
 from hcfp.contact_policy import (  # noqa: E402
     ContactPolicy,
     load_contact_policy,
     rank_contact_candidates,
 )
-from hcfp.contact_synthesis import synthesize_contact_obligations  # noqa: E402
-from hcfp.mib_patch import mib_anchor_patch_candidates  # noqa: E402
+from hcfp.contact_synthesis import (  # noqa: E402
+    apply_contact_obligations,
+    reshape_contact_obligations,
+    synthesize_contact_obligations,
+)
+from hcfp.frame_core import frame_contraction_candidates, frame_core_lns  # noqa: E402
+from hcfp.mib_patch import (  # noqa: E402
+    mib_anchor_patch_candidates,
+    mib_anchor_snap_candidates,
+)
 from hcfp.verify import (  # noqa: E402
     bbox,
     bbox_area,
     boundary_missing,
     grouping_violation,
+    mib_violation,
     verify_feasible,
 )
 
 
 DEFAULT_CASES = (70, 89, 90, 94, 97)
 DEFAULT_INCUMBENTS = (
+    "artifacts/experiments/autonomous_qor_loop/cycle181_integrated_case89_closure24_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle179_boundary_closure24_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle178_integrated_case90_boundary_repack_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle176_boundary_cost_neutral_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle172_case93_split_frame_cap256/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle166_integrated_case88_case99_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle164_mib_peer_corner_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle163_boundary_slot16_case99_repeat/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle162_boundary_slot16_case99/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle160_directional_contact_case98_dense_merge/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle156_directional_contact_group_debt/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle154_mib_peer_snap_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle153_directional_contact_case90_repeat2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle152_directional_contact_case90_repeat/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle151_directional_contact_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle150_boundary2_contact_neutral_repeat_diag8/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle149_region32_boundary2_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle148_region_rank32_repeat_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle147_region_rank32_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle146_region_boundary_rank2_repeat_case99/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle145_region_boundary_rank2_case99/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle144_contact_neutral_repeat_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle143_contact_neutral_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle142_region_treemap_repeat2_case87/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle141_region_treemap_repeat_diag5/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle140_region_treemap_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle139_region_boundary_repeat_case98/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle138_region_boundary_case98/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle137_boundary_closure_treemap_repeat_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle136_boundary_closure_treemap_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle135_closure_repeat_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle134_closure_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle133_edge_strip_closure_repeat_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle132_edge_strip_closure_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle131_natural_contact_closure_repeat_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle130_natural_contact_closure_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle129_boundary_frame_repeat3_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle128_boundary_frame_repeat2_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle127_boundary_frame_repeat_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle126_boundary_frame_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle125_boundary_frame_repeat_case92/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle124_boundary_frame_case92/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle123_whitespace_strip_repeat2_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle122_whitespace_strip_repeat_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle121_whitespace_strip_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle119_compound_strip_repeat_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle118_compound_strip_diag4/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle117_strip_repeat_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle116_compound_strip_diag10/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle115_edge_strip_split_repeat_case95/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle114_edge_strip_split_case95/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle113_boundary_contact_repeat2_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle112_boundary_contact_repeat_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle111_boundary_contact_compound_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle110_total_soft_trade_diag5/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle109_total_soft_trade_repeat2_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle108_total_soft_trade_repeat_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle107_total_soft_trade_diag10/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle106_total_soft_trade_repeat2_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle105_total_soft_trade_repeat_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle104_total_soft_trade_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle103_budget8_integrated_diag10/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle101_case93_plateau_repeat/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle100_boundary_budget8_frame_plateau_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle99_boundary_budget8_repeat3_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle98_boundary_budget8_repeat2_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle97_boundary_budget8_repeat_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle96_boundary_budget8_case93/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle95_rank2_rigid_diag11/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle94_rigid_bridge_snap_repeat_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle93_rigid_bridge_snap_case90/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle92_boundary_free_slot_rank2_case89/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle91_boundary_free_slot_diag11/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle90_boundary_free_slot_case98/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle89_integrated_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle88_boundary_zipper_case96/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle87_mib_hard_anchor_snap_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle84_mib_anchor_snap_case88/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle83_post_reject_contraction_case99/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle82_net_median_case99/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle81_boundary_lane_handoff_case97/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle80_contact_closure_repeat_diag5/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle79_contact_closure_contraction_diag6/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle78_integrated_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle76_frame_contraction_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle74_pair_window128_repeat2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle73_pair_window128_diag2/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle71_alternative_endpoint_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle69_self_aligned_reshape_diag7/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle68_self_aligned_reshape_diag3/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle66_symmetric_reshape_case98/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle65_duplicate_witness_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle61_corner_reshape_large15/summary.json",
+    "artifacts/experiments/autonomous_qor_loop/cycle57_cycle55_incumbent_large15/summary.json",
     "artifacts/experiments/p10_case70/p8_replay.json",
+    "artifacts/benchmarks/hcfp5090-p34-btree-runtime-large15.json",
     "artifacts/benchmarks/hcfp5090-p8-btree-beam-lambda10-cases70-89-90-94-97.json",
 )
 
@@ -110,10 +216,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default="artifacts/experiments/bfod_v1")
     parser.add_argument("--runtime-ceiling", type=float, default=30.0)
     parser.add_argument("--beam-width", type=int, default=4)
-    parser.add_argument("--max-rounds", type=int, default=6)
+    parser.add_argument("--max-rounds", type=int, default=10)
     parser.add_argument("--top-experts", type=int, default=2)
-    parser.add_argument("--proposals-per-operator", type=int, default=4)
-    parser.add_argument("--exact-decode-cap", type=int, default=96)
+    parser.add_argument("--proposals-per-operator", type=int, default=8)
+    parser.add_argument("--exact-decode-cap", type=int, default=160)
     parser.add_argument("--patch-sizes", default="4,8,12,16")
     parser.add_argument(
         "--contact-policy",
@@ -282,8 +388,56 @@ def _run_case(
         runtime_ceiling=remaining_runtime,
         audit=audit_log,
     )
+    frame_state, frame_report = _frame_tail_stage(context, loop_state, config)
+    tail_runtime = max(0.0, config.runtime_ceiling - (time.perf_counter() - started))
+    tail_state, tail_report = _region_boundary_tail_stage(
+        context,
+        frame_state,
+        config,
+        runtime_ceiling=tail_runtime,
+    )
+    repeat_states: list[dict[str, Any]] = []
+    repeat_reports = []
+    current = tail_state
+    if config.group_first:
+        for pass_index in range(2, config.max_rounds + 1):
+            if time.perf_counter() - started >= config.runtime_ceiling:
+                break
+            before = current
+            repeat_frame, repeat_frame_report = _frame_tail_stage(
+                context, current, config
+            )
+            repeat_runtime = max(
+                0.0, config.runtime_ceiling - (time.perf_counter() - started)
+            )
+            current, repeat_tail_report = _region_boundary_tail_stage(
+                context,
+                repeat_frame,
+                config,
+                runtime_ceiling=repeat_runtime,
+            )
+            repeat_states.extend((repeat_frame, current))
+            repeat_reports.append(
+                {
+                    "pass": pass_index,
+                    "frame": repeat_frame_report,
+                    "region_boundary": repeat_tail_report,
+                }
+            )
+            if _state_key(current) >= _state_key(before):
+                break
     winner = min(
-        (base_state, mib_state, contact_state, tree_state, loop_state), key=_state_key
+        (
+            base_state,
+            mib_state,
+            contact_state,
+            tree_state,
+            loop_state,
+            frame_state,
+            tail_state,
+            *repeat_states,
+        ),
+        key=_state_key,
     )
     case_dir = output_dir / f"case{case_id}"
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -302,6 +456,12 @@ def _run_case(
         ("s3_contact", contact_state),
         ("s4_topology", tree_state),
         ("s5_common_loop", loop_state),
+        ("s6_frame_tail", frame_state),
+        ("s7_region_boundary_tail", tail_state),
+        *(
+            (f"tail_repeat_{index}", repeat_state)
+            for index, repeat_state in enumerate(repeat_states, start=1)
+        ),
     ):
         _render_png(
             case_dir / f"{stage}.png",
@@ -335,6 +495,9 @@ def _run_case(
         "s3_contact_topology": contact_report,
         "s4_topology_refinement": tree_report,
         "s5_common_loop": loop_report,
+        "s6_frame_tail": frame_report,
+        "s7_region_boundary_tail": tail_report,
+        "s8_tail_repeats": repeat_reports,
         "winner": _state_record(winner, include_positions=True),
         "runtime_seconds": time.perf_counter() - started,
     }
@@ -347,6 +510,279 @@ def _run_case(
         "decision": "KEEP" if _state_key(winner) < _state_key(base_state) else "REJECT",
         "runtime_seconds": result["runtime_seconds"],
         "artifact": str(case_dir / "result.json"),
+    }
+
+
+def _frame_tail_stage(
+    context: Context,
+    state: dict[str, Any],
+    config: Config,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    if not config.group_first:
+        return state, {
+            "decision": "SKIP",
+            "reason": "group-first mode only",
+            "candidate_count": 0,
+        }
+    locks = tuple(
+        (int(row["details"]["bridge_member"]), int(row["details"]["anchor_member"]))
+        for row in state["history"]
+        if row["family"] == "contact"
+    )
+    mib_snap_records = _score_candidates(
+        context,
+        "mib",
+        mib_anchor_snap_candidates(
+            {
+                **context.raw_case,
+                "fixed_mask": context.case.fixed_mask,
+                "preplaced_mask": context.case.preplaced_mask,
+            },
+            state["positions"],
+            verify_case=context.raw_case,
+            max_candidates=min(8, config.exact_decode_cap),
+        ),
+        _mib_details,
+    )
+    generated = frame_core_lns(
+        context.raw_case,
+        state["positions"],
+        top_k=16,
+        max_candidates=min(64, config.exact_decode_cap - len(mib_snap_records)),
+    )
+    records = [*mib_snap_records]
+    records.extend(
+        _score_candidates(
+        context,
+        "frame",
+        generated.candidates,
+        lambda candidate, _context: {
+            "members": candidate.members,
+            "delta": candidate.delta,
+            "strategy": candidate.strategy,
+        },
+        )
+    )
+    contraction_records = _score_candidates(
+        context,
+        "frame",
+        frame_contraction_candidates(
+            context.raw_case,
+            state["positions"],
+            max_candidates=min(4, config.exact_decode_cap - len(records)),
+        ),
+        lambda candidate, _context: {
+            "members": candidate.members,
+            "delta": candidate.delta,
+            "strategy": candidate.strategy,
+        },
+    )
+    records.extend(contraction_records)
+    split_records = _score_candidates(
+        context,
+        "frame",
+        frame_core_lns(
+            context.raw_case,
+            state["positions"],
+            top_k=16,
+            max_candidates=max(config.exact_decode_cap - len(records), 256),
+            split_group_components=True,
+        ).candidates,
+        lambda candidate, _context: {
+            "members": candidate.members,
+            "delta": candidate.delta,
+            "strategy": candidate.strategy,
+            "variant": "split_group_components",
+        },
+    )
+    records.extend(split_records)
+    lock_safe = [
+        record
+        for record in records
+        if all(_touches(record["positions"], edge) for edge in locks)
+    ]
+    accepted = _best_admitted(state, lock_safe, require_soft=None)
+    if accepted is None:
+        return state, {
+            "decision": "REJECT",
+            "candidate_count": len(records),
+            "mib_snap_candidate_count": len(mib_snap_records),
+            "contraction_candidate_count": len(contraction_records),
+            "split_candidate_count": len(split_records),
+            "lock_safe_candidate_count": len(lock_safe),
+            "before": _metrics_brief(state["metrics"]),
+            "after": _metrics_brief(state["metrics"]),
+        }
+    result = _state(
+        accepted["positions"],
+        accepted["metrics"],
+        history=(*state["history"], _history(accepted)),
+    )
+    return result, {
+        "decision": "KEEP",
+        "candidate_count": len(records),
+        "mib_snap_candidate_count": len(mib_snap_records),
+        "contraction_candidate_count": len(contraction_records),
+        "split_candidate_count": len(split_records),
+        "lock_safe_candidate_count": len(lock_safe),
+        "accepted": _candidate_summary(accepted),
+        "before": _metrics_brief(state["metrics"]),
+        "after": _metrics_brief(result["metrics"]),
+    }
+
+
+def _region_boundary_tail_stage(
+    context: Context,
+    state: dict[str, Any],
+    config: Config,
+    *,
+    runtime_ceiling: float,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    if not config.group_first or runtime_ceiling <= 0.0:
+        return state, {
+            "decision": "SKIP",
+            "reason": "group-first mode with remaining runtime required",
+        }
+    started = time.perf_counter()
+    tail_config = replace(config, contact_only=False, group_first=False)
+    route = {"name": "sparse_region"}
+    region_compound_records = _score_raw_candidates(
+        context,
+        _region_boundary_compound_candidates(
+            context,
+            state,
+            max_intermediates=min(8, config.exact_decode_cap),
+        ),
+    )
+    region_compound_accepted = _best_admitted(
+        state, region_compound_records, require_soft=None
+    )
+    compound_state = state
+    if region_compound_accepted is not None:
+        compound_state = _state(
+            region_compound_accepted["positions"],
+            region_compound_accepted["metrics"],
+            history=(*state["history"], _history(region_compound_accepted)),
+        )
+    region_compound_report = {
+        "decision": "KEEP" if region_compound_accepted is not None else "REJECT",
+        "candidate_count": len(region_compound_records),
+        "accepted": None
+        if region_compound_accepted is None
+        else _candidate_summary(region_compound_accepted),
+    }
+    region_state, region_report = _topology_stage(
+        context,
+        compound_state,
+        route,
+        tail_config,
+    )
+    loop_state, loop_report = _common_loop(
+        context,
+        region_state,
+        route,
+        tail_config,
+        runtime_ceiling=max(
+            0.0,
+            runtime_ceiling - (time.perf_counter() - started),
+        ),
+    )
+    result = loop_state
+    compound_records = _score_raw_candidates(
+        context,
+        _boundary_contact_compound_candidates(
+            context,
+            result,
+            tail_config,
+            max_intermediates=min(20, config.exact_decode_cap),
+        ),
+    )
+    compound_accepted = _best_admitted(result, compound_records, require_soft=None)
+    if compound_accepted is not None:
+        result = _state(
+            compound_accepted["positions"],
+            compound_accepted["metrics"],
+            history=(*result["history"], _history(compound_accepted)),
+        )
+    compound_report = {
+        "decision": "KEEP" if compound_accepted is not None else "REJECT",
+        "candidate_count": len(compound_records),
+        "accepted": None
+        if compound_accepted is None
+        else _candidate_summary(compound_accepted),
+    }
+    frame_compound_records = _score_raw_candidates(
+        context,
+        _boundary_frame_compound_candidates(
+            context,
+            result,
+            tail_config,
+            max_intermediates=min(20, config.exact_decode_cap),
+        ),
+    )
+    frame_compound_accepted = _best_admitted(
+        result, frame_compound_records, require_soft=None
+    )
+    if frame_compound_accepted is not None:
+        result = _state(
+            frame_compound_accepted["positions"],
+            frame_compound_accepted["metrics"],
+            history=(*result["history"], _history(frame_compound_accepted)),
+        )
+    frame_compound_report = {
+        "decision": "KEEP" if frame_compound_accepted is not None else "REJECT",
+        "candidate_count": len(frame_compound_records),
+        "accepted": None
+        if frame_compound_accepted is None
+        else _candidate_summary(frame_compound_accepted),
+    }
+    boundary_rounds = []
+    remaining = config.exact_decode_cap
+    while remaining:
+        records = _score_raw_candidates(
+            context,
+            _operator_candidates(
+                context,
+                result,
+                "boundary",
+                tail_config,
+                limit=remaining,
+            ),
+        )
+        remaining -= len(records)
+        accepted = _best_admitted(result, records, require_soft=None)
+        if accepted is None:
+            boundary_rounds.append(
+                {"decision": "REJECT", "candidate_count": len(records)}
+            )
+            break
+        result = _state(
+            accepted["positions"],
+            accepted["metrics"],
+            history=(*result["history"], _history(accepted)),
+        )
+        boundary_rounds.append(
+            {
+                "decision": "KEEP",
+                "candidate_count": len(records),
+                "accepted": _candidate_summary(accepted),
+            }
+        )
+    boundary_report = {
+        "decision": "KEEP" if _state_key(result) < _state_key(loop_state) else "REJECT",
+        "candidate_count": sum(row["candidate_count"] for row in boundary_rounds),
+        "rounds": boundary_rounds,
+    }
+    return result, {
+        "decision": "KEEP" if _state_key(result) < _state_key(state) else "REJECT",
+        "before": _metrics_brief(state["metrics"]),
+        "region_boundary": region_compound_report,
+        "region": region_report,
+        "common_loop": loop_report,
+        "boundary_contact": compound_report,
+        "boundary_frame": frame_compound_report,
+        "boundary": boundary_report,
+        "after": _metrics_brief(result["metrics"]),
     }
 
 
@@ -783,6 +1219,87 @@ def _operator_candidates(
 def _contact_candidates(
     context: Context, positions: Any, config: Config, budget: int
 ) -> list[dict[str, Any]]:
+    synthesis = synthesize_contact_obligations(context.raw_object, positions)
+    rigid = apply_contact_obligations(
+        context.raw_object,
+        positions,
+        synthesis=synthesis,
+        max_candidates=1,
+        bridge_only=True,
+    )
+    selected_rigid = None
+    if rigid:
+        before = torch.as_tensor(positions, dtype=torch.float64, device="cpu")
+        after = rigid[0]
+        for obligation in (*synthesis.obligations, *synthesis.candidate_edges):
+            for edge in (
+                (obligation.moving_member, obligation.anchor_member),
+                (obligation.bridge_member, obligation.anchor_member),
+                (obligation.member_a, obligation.member_b),
+            ):
+                if not _touches(before, edge) and _touches(after, edge):
+                    selected_rigid = (obligation, edge)
+                    break
+            if selected_rigid is not None:
+                break
+    reshaped = reshape_contact_obligations(
+        context.case,
+        positions,
+        verify_case=context.raw_case,
+        max_candidates=max(16, budget),
+    )
+    selected = []
+    if selected_rigid is not None:
+        obligation, edge = selected_rigid
+        moved = tuple(
+            int(index)
+            for index in torch.nonzero(
+                torch.any(torch.abs(rigid[0][:, :2] - before[:, :2]) > 1.0e-10, dim=1),
+                as_tuple=False,
+            ).reshape(-1).tolist()
+        )
+        selected.append(
+            {
+                "family": "contact",
+                "positions": rigid[0],
+                "details": {
+                    "group_id": int(context.case.cluster_group_ids[obligation.group_index]),
+                    "group_index": obligation.group_index,
+                    "bridge_member": edge[0],
+                    "anchor_member": edge[1],
+                    "side": obligation.side,
+                    "members": moved,
+                    "variant": "rigid_bridge_snap",
+                },
+            }
+        )
+    selected.extend(
+        {
+            "family": "contact",
+            "positions": candidate.placement,
+            "details": {
+                "group_id": int(
+                    context.case.cluster_group_ids[candidate.group_index]
+                ),
+                "group_index": candidate.group_index,
+                "bridge_member": candidate.bridge_member,
+                "anchor_member": candidate.anchor_member,
+                "side": candidate.side,
+                "members": (candidate.bridge_member,),
+                "variant": "equal_area_bridge_reshape",
+                "alignment": candidate.alignment,
+            },
+        }
+        for candidate in reshaped[: max(0, budget - len(selected))]
+    )
+    directional = _directional_rigid_contact_candidates(
+        context,
+        positions,
+        synthesis,
+        budget=budget,
+    )[:1]
+    if selected:
+        return [*directional, *selected[: max(0, budget - len(directional))]]
     candidates = dense_contact_patch_candidates(
         context.case,
         positions,
@@ -790,6 +1307,8 @@ def _contact_candidates(
         patch_sizes=config.patch_sizes,
         max_candidates=max(16, budget),
     )
+    if not candidates:
+        return directional
     priority = {3: 0, 4: 1, 1: 2, 2: 3}
     policy_scores: dict[tuple[int, int, int, str, tuple[int, ...]], float] = {}
     if context.contact_policy is not None:
@@ -821,7 +1340,7 @@ def _contact_candidates(
                 candidate.anchor_member,
             ),
         )[:budget]
-    return [
+    dense = [
         {
             "family": "contact",
             "positions": candidate.placement,
@@ -846,6 +1365,244 @@ def _contact_candidates(
         }
         for candidate in ordered
     ]
+    return [*directional, *dense[: max(0, budget - len(directional))]]
+
+
+def _directional_rigid_contact_candidates(
+    context: Context,
+    positions: Any,
+    synthesis: Any,
+    *,
+    budget: int,
+) -> list[dict[str, Any]]:
+    """Try all four sides only after the existing contact generators are empty."""
+
+    boxes = torch.as_tensor(positions, dtype=torch.float64, device="cpu")
+    preplaced = torch.as_tensor(context.case.preplaced_mask, dtype=torch.bool)
+    before_boundary = int(
+        torch.count_nonzero(boundary_missing(context.raw_case, boxes))
+    )
+    before_grouping = grouping_violation(context.raw_case, boxes)
+    before_mib = mib_violation(context.raw_case, boxes)
+    before_total = before_boundary + before_grouping + before_mib
+    found = []
+    seen = set()
+    for obligation in (*synthesis.obligations, *synthesis.candidate_edges):
+        reverse = (
+            obligation.component_a
+            if tuple(obligation.moving_component) == tuple(obligation.component_b)
+            else obligation.component_b
+        )
+        orientations = (
+            (
+                "stored",
+                tuple(obligation.moving_component),
+                int(obligation.moving_member),
+                int(obligation.anchor_member),
+            ),
+            (
+                "reverse",
+                tuple(reverse),
+                int(obligation.anchor_member),
+                int(obligation.moving_member),
+            ),
+        )
+        for orientation, moving, moving_member, anchor_member in orientations:
+            if bool(preplaced[list(moving)].any()):
+                continue
+            for side, target, _ in _contact_targets(
+                boxes[anchor_member], boxes[moving_member]
+            ):
+                candidate = boxes.clone()
+                delta = target.to(torch.float64) - boxes[moving_member, :2]
+                candidate[list(moving), :2] += delta
+                digest = _placement_sha256(candidate)
+                if digest in seen:
+                    continue
+                seen.add(digest)
+                if not verify_feasible(context.raw_case, candidate):
+                    continue
+                after_boundary = int(
+                    torch.count_nonzero(boundary_missing(context.raw_case, candidate))
+                )
+                after_grouping = grouping_violation(context.raw_case, candidate)
+                after_mib = mib_violation(context.raw_case, candidate)
+                after_total = after_boundary + after_grouping + after_mib
+                if after_grouping >= before_grouping or after_total > before_total:
+                    continue
+                details = {
+                    "group_id": int(
+                        context.case.cluster_group_ids[obligation.group_index]
+                    ),
+                    "group_index": int(obligation.group_index),
+                    "bridge_member": moving_member,
+                    "anchor_member": anchor_member,
+                    "side": side,
+                    "members": moving,
+                    "variant": "directional_rigid_contact",
+                    "orientation": orientation,
+                    "selected_pair": (
+                        int(obligation.member_a),
+                        int(obligation.member_b),
+                    ),
+                    "delta": tuple(float(value) for value in delta),
+                }
+                found.append(
+                    (
+                        (
+                            after_total,
+                            after_boundary,
+                            bbox_area(candidate),
+                            int(obligation.group_index),
+                            moving,
+                            moving_member,
+                            anchor_member,
+                            side,
+                            digest,
+                        ),
+                        {
+                            "family": "contact",
+                            "positions": candidate,
+                            "details": details,
+                        },
+                    )
+                )
+    return [candidate for _, candidate in sorted(found)[:budget]]
+
+
+def _boundary_contact_compound_candidates(
+    context: Context,
+    state: dict[str, Any],
+    config: Config,
+    *,
+    max_intermediates: int,
+) -> list[dict[str, Any]]:
+    output = []
+    for boundary in _operator_candidates(
+        context,
+        state,
+        "boundary",
+        config,
+        limit=max_intermediates,
+    ):
+        reshaped = reshape_contact_obligations(
+            context.case,
+            boundary["positions"],
+            verify_case=context.raw_case,
+            max_candidates=1,
+        )
+        if not reshaped:
+            continue
+        candidate = reshaped[0]
+        output.append(
+            {
+                "family": "boundary_contact",
+                "positions": candidate.placement,
+                "details": {
+                    "boundary": boundary["details"],
+                    "group_index": candidate.group_index,
+                    "bridge_member": candidate.bridge_member,
+                    "anchor_member": candidate.anchor_member,
+                    "side": candidate.side,
+                    "alignment": candidate.alignment,
+                    "members": tuple(
+                        sorted(
+                            {
+                                *boundary["details"]["members"],
+                                candidate.bridge_member,
+                            }
+                        )
+                    ),
+                },
+            }
+        )
+    return output
+
+
+def _region_boundary_compound_candidates(
+    context: Context,
+    state: dict[str, Any],
+    *,
+    max_intermediates: int,
+) -> list[dict[str, Any]]:
+    output = []
+    for index, region in enumerate(
+        btree_forest_candidates(
+            context.raw_object,
+            state["positions"],
+            max_candidates=max_intermediates,
+        )
+    ):
+        boundaries = boundary_skeleton_candidates(
+            context.case,
+            region,
+            verify_case=context.raw_case,
+            max_candidates=2,
+        )
+        for boundary_rank, boundary in enumerate(boundaries, start=1):
+            output.append(
+                {
+                    "family": "region_boundary",
+                    "positions": boundary.placement,
+                    "details": {
+                        "region_candidate_index": index,
+                        "boundary_candidate_rank": boundary_rank,
+                        "block": boundary.block,
+                        "required_sides": boundary.required_sides,
+                        "members": boundary.members,
+                        "missing_before": boundary.missing_before,
+                        "missing_after": boundary.missing_after,
+                    },
+                }
+            )
+    return output
+
+
+def _boundary_frame_compound_candidates(
+    context: Context,
+    state: dict[str, Any],
+    config: Config,
+    *,
+    max_intermediates: int,
+) -> list[dict[str, Any]]:
+    output = []
+    for boundary in _operator_candidates(
+        context,
+        state,
+        "boundary",
+        config,
+        limit=max_intermediates,
+    ):
+        candidates = frame_core_lns(
+            context.raw_case,
+            boundary["positions"],
+            top_k=16,
+            max_candidates=1,
+        ).candidates
+        if not candidates:
+            continue
+        candidate = candidates[0]
+        output.append(
+            {
+                "family": "boundary_frame",
+                "positions": candidate.placement,
+                "details": {
+                    "boundary": boundary["details"],
+                    "members": tuple(
+                        sorted(
+                            {
+                                *boundary["details"]["members"],
+                                *candidate.members,
+                            }
+                        )
+                    ),
+                    "frame_members": candidate.members,
+                    "delta": candidate.delta,
+                    "strategy": candidate.strategy,
+                },
+            }
+        )
+    return output
 
 
 def _joint_candidates(
@@ -1361,10 +2118,7 @@ def _admitted(
 ) -> bool:
     if not after["hard_feasible"]:
         return False
-    if any(
-        after[name] > before[name]
-        for name in ("boundary_violations", "grouping_violations", "mib_violations")
-    ):
+    if after["total_soft_violations"] > before["total_soft_violations"]:
         return False
     if require_soft == "mib" and not after["mib_violations"] < before["mib_violations"]:
         return False
@@ -1736,6 +2490,21 @@ def _incumbent_row(
         for row in rows:
             if int(row.get("test_id", -1)) == case_id:
                 return row, {key: source[key] for key in ("path", "sha256")}
+        for row in payload.get("cases", ()):
+            if int(row.get("test_id", -1)) != case_id:
+                continue
+            artifact = Path(row["artifact"])
+            if not artifact.is_absolute():
+                artifact = ROOT / artifact
+            result = json.loads(artifact.read_text(encoding="utf-8"))
+            winner = result["winner"]
+            return {
+                "test_id": case_id,
+                "positions": winner["positions"],
+            }, {
+                "path": str(artifact),
+                "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            }
         try:
             return _baseline_row(payload, case_id), {
                 key: source[key] for key in ("path", "sha256")

@@ -21,23 +21,23 @@ contest results.
 The P9 pressure-router experiment is default-off and remains research
 `HOLD / MODIFY`. It is not represented as the current solver result.
 
-![P8 metric dashboard](../assets/hcfp5090-p8-guarded-full100/metric_dashboard.png)
+![P8 metric dashboard](../../../assets/hcfp5090-p8-guarded-full100/metric_dashboard.png)
 
 ## Per-case visualizations
 
 All 100 selected placements are available under
-[`docs/assets/hcfp5090-p8-guarded-full100/cases/`](../assets/hcfp5090-p8-guarded-full100/cases/).
+[`docs/assets/hcfp5090-p8-guarded-full100/cases/`](../../../assets/hcfp5090-p8-guarded-full100/cases/).
 
-- [cases 000-029](../assets/hcfp5090-p8-guarded-full100/cases_000_029_contact_sheet.png)
-- [cases 030-059](../assets/hcfp5090-p8-guarded-full100/cases_030_059_contact_sheet.png)
-- [cases 060-084](../assets/hcfp5090-p8-guarded-full100/cases_060_084_contact_sheet.png)
-- [cases 085-099](../assets/hcfp5090-p8-guarded-full100/cases_085_099_contact_sheet.png)
+- [cases 000-029](../../../assets/hcfp5090-p8-guarded-full100/cases_000_029_contact_sheet.png)
+- [cases 030-059](../../../assets/hcfp5090-p8-guarded-full100/cases_030_059_contact_sheet.png)
+- [cases 060-084](../../../assets/hcfp5090-p8-guarded-full100/cases_060_084_contact_sheet.png)
+- [cases 085-099](../../../assets/hcfp5090-p8-guarded-full100/cases_085_099_contact_sheet.png)
 
 The diagnostic sheet below groups the corrected 91-block case 70 with nearby
 and structurally different cases. The earlier 70-block test 49 is a separate
 case and must not be confused with test 70.
 
-![Diagnostic cases](../assets/hcfp5090-p8-guarded-full100/diagnostic_49_61_70_89_93_98.png)
+![Diagnostic cases](../../../assets/hcfp5090-p8-guarded-full100/diagnostic_49_61_70_89_93_98.png)
 
 ## Placement tendencies and remaining blockers
 
